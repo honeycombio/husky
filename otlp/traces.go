@@ -184,7 +184,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				spanKind := getSpanKind(span.Kind)
 				statusCode, isError := getSpanStatusCode(span.Status)
 
-				eventAttrs := map[string]interface{}{
+				eventAttrs := map[string]any{
 					"trace.trace_id":   traceID,
 					"trace.span_id":    spanID,
 					"type":             spanKind,
@@ -239,7 +239,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 
 				for _, sevent := range span.Events {
 					timestamp := time.Unix(0, int64(sevent.TimeUnixNano)).UTC()
-					attrs := map[string]interface{}{
+					attrs := map[string]any{
 						"trace.trace_id":       traceID,
 						"trace.parent_id":      spanID,
 						"name":                 sevent.Name,
@@ -301,7 +301,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				}
 
 				for _, slink := range span.Links {
-					attrs := map[string]interface{}{
+					attrs := map[string]any{
 						"trace.trace_id":       traceID,
 						"trace.parent_id":      spanID,
 						"trace.link.trace_id":  BytesToTraceID(slink.TraceId),

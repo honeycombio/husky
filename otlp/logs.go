@@ -58,7 +58,7 @@ func TranslateLogsRequest(ctx context.Context, request *collectorLogs.ExportLogs
 			}
 
 			for _, log := range scopeLog.GetLogRecords() {
-				attrs := map[string]interface{}{
+				attrs := map[string]any{
 					"severity":         getLogSeverity(log.SeverityNumber),
 					"severity_code":    int(log.SeverityNumber),
 					"meta.signal_type": "log",
