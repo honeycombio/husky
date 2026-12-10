@@ -24,6 +24,14 @@ const (
 	spanIDb64Length    = 12
 )
 
+// Most keys each span, span event, and link map gets besides copied attributes; update when adding or removing one.
+// TODO: consider map.Grow once the project updates to Go 1.28
+const (
+	spanFixedAttrCount      = 15
+	spanEventFixedAttrCount = 9
+	spanLinkFixedAttrCount  = 8
+)
+
 // TranslateTraceRequestFromReader translates an OTLP/HTTP request into Honeycomb-friendly structure
 // RequestInfo is the parsed information from the HTTP headers
 func TranslateTraceRequestFromReader(ctx context.Context, body io.ReadCloser, ri RequestInfo) (*TranslateOTLPRequestResult, error) {
@@ -184,7 +192,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				spanKind := getSpanKind(span.Kind)
 				statusCode, isError := getSpanStatusCode(span.Status)
 
-				eventAttrs := make(map[string]any, 15+len(resourceAttrs)+len(scopeAttrs)+len(span.Attributes))
+				eventAttrs := make(map[string]any, spanFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(span.Attributes))
 				eventAttrs["trace.trace_id"] = traceID
 				eventAttrs["trace.span_id"] = spanID
 				eventAttrs["type"] = spanKind
@@ -238,7 +246,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 
 				for _, sevent := range span.Events {
 					timestamp := time.Unix(0, int64(sevent.TimeUnixNano)).UTC()
-					attrs := make(map[string]any, 9+len(resourceAttrs)+len(scopeAttrs)+len(sevent.Attributes))
+					attrs := make(map[string]any, spanEventFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(sevent.Attributes))
 					attrs["trace.trace_id"] = traceID
 					attrs["trace.parent_id"] = spanID
 					attrs["name"] = sevent.Name
@@ -299,7 +307,7 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				}
 
 				for _, slink := range span.Links {
-					attrs := make(map[string]any, 8+len(resourceAttrs)+len(scopeAttrs)+len(slink.Attributes))
+					attrs := make(map[string]any, spanLinkFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(slink.Attributes))
 					attrs["trace.trace_id"] = traceID
 					attrs["trace.parent_id"] = spanID
 					attrs["trace.link.trace_id"] = BytesToTraceID(slink.TraceId)
