@@ -13,6 +13,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// Most keys each log record map gets besides copied attributes; update when adding or removing one.
+// TODO: consider map.Grow once the project updates to Go 1.28
+const logFixedAttrCount = 11
+
 // TranslateLogsRequestFromReader translates an OTLP log request into Honeycomb-friendly structure from a reader (eg HTTP body)
 // RequestInfo is the parsed information from the gRPC metadata
 func TranslateLogsRequestFromReader(ctx context.Context, body io.ReadCloser, ri RequestInfo) (*TranslateOTLPRequestResult, error) {
@@ -58,12 +62,11 @@ func TranslateLogsRequest(ctx context.Context, request *collectorLogs.ExportLogs
 			}
 
 			for _, log := range scopeLog.GetLogRecords() {
-				attrs := map[string]interface{}{
-					"severity":         getLogSeverity(log.SeverityNumber),
-					"severity_code":    int(log.SeverityNumber),
-					"meta.signal_type": "log",
-					"flags":            log.Flags,
-				}
+				attrs := make(map[string]any, logFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(log.Attributes))
+				attrs["severity"] = getLogSeverity(log.SeverityNumber)
+				attrs["severity_code"] = int(log.SeverityNumber)
+				attrs["meta.signal_type"] = "log"
+				attrs["flags"] = log.Flags
 				if len(log.TraceId) > 0 {
 					attrs["trace.trace_id"] = BytesToTraceID(log.TraceId)
 					// only add meta.annotation_type if the log is associated to a trace

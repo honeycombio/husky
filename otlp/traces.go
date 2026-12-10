@@ -24,6 +24,14 @@ const (
 	spanIDb64Length    = 12
 )
 
+// Most keys each span, span event, and link map gets besides copied attributes; update when adding or removing one.
+// TODO: consider map.Grow once the project updates to Go 1.28
+const (
+	spanFixedAttrCount      = 15
+	spanEventFixedAttrCount = 9
+	spanLinkFixedAttrCount  = 8
+)
+
 // TranslateTraceRequestFromReader translates an OTLP/HTTP request into Honeycomb-friendly structure
 // RequestInfo is the parsed information from the HTTP headers
 func TranslateTraceRequestFromReader(ctx context.Context, body io.ReadCloser, ri RequestInfo) (*TranslateOTLPRequestResult, error) {
@@ -184,17 +192,16 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				spanKind := getSpanKind(span.Kind)
 				statusCode, isError := getSpanStatusCode(span.Status)
 
-				eventAttrs := map[string]interface{}{
-					"trace.trace_id":   traceID,
-					"trace.span_id":    spanID,
-					"type":             spanKind,
-					"span.kind":        spanKind,
-					"name":             span.Name,
-					"status_code":      statusCode,
-					"span.num_links":   len(span.Links),
-					"span.num_events":  len(span.Events),
-					"meta.signal_type": "trace",
-				}
+				eventAttrs := make(map[string]any, spanFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(span.Attributes))
+				eventAttrs["trace.trace_id"] = traceID
+				eventAttrs["trace.span_id"] = spanID
+				eventAttrs["type"] = spanKind
+				eventAttrs["span.kind"] = spanKind
+				eventAttrs["name"] = span.Name
+				eventAttrs["status_code"] = statusCode
+				eventAttrs["span.num_links"] = len(span.Links)
+				eventAttrs["span.num_events"] = len(span.Events)
+				eventAttrs["meta.signal_type"] = "trace"
 				// The timestamps are unsigned, so check the order before subtracting.
 				// Otherwise an end time before the start time wraps around to a huge
 				// positive duration instead of being flagged as invalid.
@@ -239,14 +246,13 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 
 				for _, sevent := range span.Events {
 					timestamp := time.Unix(0, int64(sevent.TimeUnixNano)).UTC()
-					attrs := map[string]interface{}{
-						"trace.trace_id":       traceID,
-						"trace.parent_id":      spanID,
-						"name":                 sevent.Name,
-						"parent_name":          span.Name,
-						"meta.annotation_type": "span_event",
-						"meta.signal_type":     "trace",
-					}
+					attrs := make(map[string]any, spanEventFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(sevent.Attributes))
+					attrs["trace.trace_id"] = traceID
+					attrs["trace.parent_id"] = spanID
+					attrs["name"] = sevent.Name
+					attrs["parent_name"] = span.Name
+					attrs["meta.annotation_type"] = "span_event"
+					attrs["meta.signal_type"] = "trace"
 					// calculate time since span start for querying capabilities
 					time_since_span_start := float64(0)
 					if sevent.TimeUnixNano >= span.StartTimeUnixNano {
@@ -301,15 +307,14 @@ func TranslateTraceRequest(ctx context.Context, request *collectorTrace.ExportTr
 				}
 
 				for _, slink := range span.Links {
-					attrs := map[string]interface{}{
-						"trace.trace_id":       traceID,
-						"trace.parent_id":      spanID,
-						"trace.link.trace_id":  BytesToTraceID(slink.TraceId),
-						"trace.link.span_id":   BytesToSpanID(slink.SpanId),
-						"parent_name":          span.Name,
-						"meta.annotation_type": "link",
-						"meta.signal_type":     "trace",
-					}
+					attrs := make(map[string]any, spanLinkFixedAttrCount+len(resourceAttrs)+len(scopeAttrs)+len(slink.Attributes))
+					attrs["trace.trace_id"] = traceID
+					attrs["trace.parent_id"] = spanID
+					attrs["trace.link.trace_id"] = BytesToTraceID(slink.TraceId)
+					attrs["trace.link.span_id"] = BytesToSpanID(slink.SpanId)
+					attrs["parent_name"] = span.Name
+					attrs["meta.annotation_type"] = "link"
+					attrs["meta.signal_type"] = "trace"
 
 					// copy resource & scope attributes then span link attributes
 					for k, v := range resourceAttrs {
