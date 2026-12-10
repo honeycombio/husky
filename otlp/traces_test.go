@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -1547,4 +1548,72 @@ func TestTranslateTraceRequestHonorsClassicMigratedEnvironment(t *testing.T) {
 	classic := RequestInfo{ApiKey: classicKey, EnvironmentName: "", Dataset: "", ContentType: "application/protobuf"}
 	_, err = TranslateTraceRequest(context.Background(), emptyReq, classic)
 	assert.EqualError(t, err, ErrMissingDatasetHeader.Error(), "classic env, no dataset header: translation still rejects")
+}
+
+func BenchmarkTranslateTraceRequest(b *testing.B) {
+	strAttr := func(key, value string) *common.KeyValue {
+		return &common.KeyValue{Key: key, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: value}}}
+	}
+	mixedAttrs := func(prefix string, count int) []*common.KeyValue {
+		attrs := make([]*common.KeyValue, count)
+		for i := range attrs {
+			key := fmt.Sprintf("%s.attr_%02d", prefix, i)
+			var value *common.AnyValue
+			switch i % 5 {
+			case 0, 1:
+				value = &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: fmt.Sprintf("value-%d-lorem-ipsum", i)}}
+			case 2:
+				value = &common.AnyValue{Value: &common.AnyValue_IntValue{IntValue: int64(i * 1000)}}
+			case 3:
+				value = &common.AnyValue{Value: &common.AnyValue_DoubleValue{DoubleValue: float64(i) * 1.5}}
+			case 4:
+				value = &common.AnyValue{Value: &common.AnyValue_BoolValue{BoolValue: i%2 == 0}}
+			}
+			attrs[i] = &common.KeyValue{Key: key, Value: value}
+		}
+		return attrs
+	}
+
+	start := uint64(time.Now().UnixNano())
+	spans := make([]*trace.Span, 50)
+	for i := range spans {
+		span := &trace.Span{
+			TraceId:           test.RandomBytes(16),
+			SpanId:            test.RandomBytes(8),
+			ParentSpanId:      test.RandomBytes(8),
+			Name:              "GET /api/v1/things",
+			Kind:              trace.Span_SPAN_KIND_SERVER,
+			StartTimeUnixNano: start,
+			EndTimeUnixNano:   start + uint64(5*time.Millisecond),
+			Attributes:        mixedAttrs("span", 30+i%31),
+		}
+		if i%5 == 0 {
+			span.Events = []*trace.Span_Event{{Name: "log", TimeUnixNano: start + 1000, Attributes: mixedAttrs("event", 5)}}
+			span.Links = []*trace.Span_Link{{TraceId: test.RandomBytes(16), SpanId: test.RandomBytes(8), Attributes: mixedAttrs("link", 3)}}
+		}
+		spans[i] = span
+	}
+	req := &collectortrace.ExportTraceServiceRequest{
+		ResourceSpans: []*trace.ResourceSpans{{
+			Resource: &resource.Resource{Attributes: append([]*common.KeyValue{
+				strAttr("service.name", "my-service"),
+				strAttr("service.version", "1.2.3"),
+				strAttr("host.name", "ip-10-0-0-1"),
+				strAttr("cloud.region", "us-east-1"),
+			}, mixedAttrs("resource", 6)...)},
+			ScopeSpans: []*trace.ScopeSpans{{
+				Scope: &common.InstrumentationScope{Name: "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp", Version: "0.60.0", Attributes: mixedAttrs("scope", 2)},
+				Spans: spans,
+			}},
+		}},
+	}
+	ri := RequestInfo{ApiKey: "abc123DEF456ghi789jklm", ContentType: "application/protobuf"}
+	ctx := context.Background()
+
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := TranslateTraceRequest(ctx, req, ri); err != nil {
+			b.Fatal(err)
+		}
+	}
 }

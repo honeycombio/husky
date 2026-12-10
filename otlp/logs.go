@@ -58,12 +58,11 @@ func TranslateLogsRequest(ctx context.Context, request *collectorLogs.ExportLogs
 			}
 
 			for _, log := range scopeLog.GetLogRecords() {
-				attrs := map[string]any{
-					"severity":         getLogSeverity(log.SeverityNumber),
-					"severity_code":    int(log.SeverityNumber),
-					"meta.signal_type": "log",
-					"flags":            log.Flags,
-				}
+				attrs := make(map[string]any, 11+len(resourceAttrs)+len(scopeAttrs)+len(log.Attributes))
+				attrs["severity"] = getLogSeverity(log.SeverityNumber)
+				attrs["severity_code"] = int(log.SeverityNumber)
+				attrs["meta.signal_type"] = "log"
+				attrs["flags"] = log.Flags
 				if len(log.TraceId) > 0 {
 					attrs["trace.trace_id"] = BytesToTraceID(log.TraceId)
 					// only add meta.annotation_type if the log is associated to a trace
