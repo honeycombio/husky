@@ -1,5 +1,11 @@
 # Husky Changelog
 
+## v0.47.3 2026-12-10
+
+### 💡 Enhancements
+
+- perf(otlp): presize per-span and per-log attribute maps by @akahn in https://github.com/honeycombio/husky/pull/381
+
 ## v0.47.2 2026-11-23
 
 ### 🐛 Fixes
